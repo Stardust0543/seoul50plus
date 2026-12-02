@@ -89,14 +89,25 @@ def fetch_api_data_cached(url, params_tuple):
                 body = data.get("response", {}).get("body", {})
                 items = body.get("items", {})
                 
-                if items is None:
+                # 데이터가 없을 때 items가 None 또는 빈 문자열("")로 오는 경우 처리
+                if not items:
                     return [], 0
-                
-                item_data = items.get("item", [])
+
+                if isinstance(items, dict):
+                    item_data = items.get("item", [])
+                elif isinstance(items, list):
+                    item_data = items
+                else:
+                    return [], 0
                 if isinstance(item_data, dict):
                     item_data = [item_data]
-                    
-                total_count = body.get("totalCount", len(item_data))
+                elif not isinstance(item_data, list):
+                    item_data = []
+
+                try:
+                    total_count = int(body.get("totalCount", len(item_data)))
+                except (TypeError, ValueError):
+                    total_count = len(item_data)
                 return item_data, total_count
             else:
                 return {"error": f"API 에러 ({result_code}): {result_msg}"}, 0
@@ -104,6 +115,8 @@ def fetch_api_data_cached(url, params_tuple):
             return {"error": f"HTTP 통신 실패 (상태 코드: {response.status_code})"}, 0
     except requests.exceptions.RequestException as e:
         return {"error": f"네트워크 오류: {e}"}, 0
+    except ValueError as e:
+        return {"error": f"응답 해석 오류: {e}"}, 0
 
 def get_api_data(url, params):
     params_tuple = tuple(sorted(params.items()))
