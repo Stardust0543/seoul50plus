@@ -315,7 +315,15 @@ if selected_menu == "🎓 교육 과정":
     with c3:
         temp_df = pd.DataFrame(st.session_state["edu_data"]) if st.session_state["edu_data"] else pd.DataFrame()
         stat_options = build_multi_options(temp_df, "lctStatView")
-        sel_stat = st.multiselect("모집 상태 선택", stat_options, placeholder="선택하지 않으면 전체", key="edu_f_stat")
+        st.markdown("모집 상태 선택")
+        default_stats = {"수강신청중", "대기신청"}
+        sel_stat = []
+        for opt in stat_options:
+            checked = opt.replace(" ", "") in default_stats
+            if st.checkbox(opt, value=checked, key=f"edu_f_stat_{opt}"):
+                sel_stat.append(opt)
+        if stat_options:
+            st.caption("모두 해제하면 전체 표시")
     with c4:
         cost_option = st.selectbox("수강료 구분", ["전체", "무료", "유료"], key="edu_f_cost")
         
