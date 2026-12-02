@@ -221,10 +221,13 @@ def date_range_inputs(prefix):
     def _sync_end():
         st.session_state[e_key] = add_months(st.session_state[s_key])
 
-    start = st.date_input("검색 시작일", key=s_key, on_change=_sync_end)
+    col_s, col_e = st.columns(2)
+    with col_s:
+        start = st.date_input("검색 시작일", key=s_key, on_change=_sync_end)
     if st.session_state[e_key] < start:
         st.session_state[e_key] = add_months(start)
-    end = st.date_input("검색 종료일 (기본 2개월)", key=e_key, min_value=start)
+    with col_e:
+        end = st.date_input("검색 종료일", key=e_key, min_value=start, help="기본값은 시작일로부터 2개월 뒤입니다.")
     return start, end
 
 def filter_date_range(df, column, start, end):
