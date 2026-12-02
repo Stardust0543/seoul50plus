@@ -204,6 +204,53 @@ def fetch_all_pages(url, params, load_limit=1000):
             
         return all_items, total
 
+# 검색 기간 기본값: 시작일 = 오늘, 종료일 = 시작일 + 2개월
+DEFAULT_SEARCH_MONTHS = 2
+
+def add_months(d, months=DEFAULT_SEARCH_MONTHS):
+    return (pd.Timestamp(d) + pd.DateOffset(months=months)).date()
+
+def date_range_inputs(prefix):
+    """검색 시작일/종료일 입력. 시작일을 바꾸면 종료일이 시작일 + 2개월로 재설정되며, 종료일은 직접 수정할 수 있다."""
+    s_key, e_key = f"{prefix}_s_date", f"{prefix}_e_date"
+    if s_key not in st.session_state:
+        st.session_state[s_key] = datetime.date.today()
+    if e_key not in st.session_state:
+        st.session_state[e_key] = add_months(st.session_state[s_key])
+
+    def _sync_end():
+        st.session_state[e_key] = add_months(st.session_state[s_key])
+
+    start = st.date_input("검색 시작일", key=s_key, on_change=_sync_end)
+    if st.session_state[e_key] < start:
+        st.session_state[e_key] = add_months(start)
+    end = st.date_input("검색 종료일 (기본 2개월)", key=e_key, min_value=start)
+    return start, end
+
+def filter_date_range(df, column, start, end):
+    """column 날짜가 [start, end] 안에 있는 행만 남긴다 (날짜가 없는 행은 제외)."""
+    if column not in df.columns:
+        return df
+    try:
+        dt = pd.to_datetime(df[column], errors="coerce").dt.date
+        return df[dt.notna() & (dt >= start) & (dt <= end)]
+    except Exception:
+        return df
+
+def filter_period_overlap(df, start_col, end_col, start, end):
+    """[start_col, end_col] 기간이 검색 기간 [start, end]와 겹치는 행만 남긴다."""
+    if end_col not in df.columns:
+        return df
+    try:
+        e = pd.to_datetime(df[end_col], errors="coerce").dt.date
+        mask = e.notna() & (e >= start)
+        if start_col in df.columns:
+            s = pd.to_datetime(df[start_col], errors="coerce").dt.date
+            mask &= s.isna() | (s <= end)
+        return df[mask]
+    except Exception:
+        return df
+
 # 캐시 초기화 버튼
 if st.sidebar.button("🔄 캐시 데이터 강제 갱신"):
     st.cache_data.clear()
@@ -251,7 +298,7 @@ if selected_menu == "🎓 교육 과정":
         
     c5, c6 = st.columns(2)
     with c5:
-        start_date = st.date_input("검색 시작일", value=datetime.date.today(), key="edu_s_date")
+        start_date, end_date = date_range_inputs("edu")
     with c6:
         max_cost_limit = 500000
         if st.session_state["edu_data"]:
@@ -307,14 +354,8 @@ if selected_menu == "🎓 교육 과정":
                 filtered_df = filtered_df[filtered_df["수강료(원)"] > 0]
             filtered_df = filtered_df[filtered_df["수강료(원)"] <= selected_max_cost]
             
-        if "강좌시작일" in filtered_df.columns:
-            try:
-                filtered_df["temp_date"] = pd.to_datetime(filtered_df["강좌시작일"], errors='coerce').dt.date
-                filtered_df = filtered_df[filtered_df["temp_date"] >= start_date]
-                filtered_df = filtered_df.drop(columns=["temp_date"])
-            except Exception:
-                pass
-            
+        filtered_df = filter_date_range(filtered_df, "강좌시작일", start_date, end_date)
+
         st.success(f"🎉 필터링 결과: 총 {len(filtered_df)}건 검색됨 (전체 로드 건수: {len(df_rename)})")
         
         display_cols = ["강좌명", "개설기관", "모집상태", "수강료(원)", "모집인원", "대표강사", "강좌시작일", "강좌종료일", "접수시작일", "접수종료일"]
@@ -363,7 +404,7 @@ elif selected_menu == "🏢 시설 대관":
         
     c4, c5 = st.columns(2)
     with c4:
-        start_date = st.date_input("검색 시작일", value=datetime.date.today(), key="rent_s_date")
+        start_date, end_date = date_range_inputs("rent")
         
     if st.session_state["rent_data"]:
         df = pd.DataFrame(st.session_state["rent_data"])
@@ -383,14 +424,8 @@ elif selected_menu == "🏢 시설 대관":
         filtered_df = apply_multi_select_filter(filtered_df, "예약상태명", sel_stat)
         if "강의실명" in filtered_df.columns and room_word:
             filtered_df = filtered_df[filtered_df["강의실명"].astype(str).str.contains(room_word, case=False, na=False)]
-        if "확정일" in filtered_df.columns:
-            try:
-                filtered_df["temp_date"] = pd.to_datetime(filtered_df["확정일"], errors='coerce').dt.date
-                filtered_df = filtered_df[filtered_df["temp_date"] >= start_date]
-                filtered_df = filtered_df.drop(columns=["temp_date"])
-            except Exception:
-                pass
-            
+        filtered_df = filter_date_range(filtered_df, "확정일", start_date, end_date)
+
         st.success(f"🎉 필터링 결과: 총 {len(filtered_df)}건 검색됨 (전체 로드 건수: {len(df_rename)})")
         
         display_cols = ["기관명", "강의실명", "예약상태명", "확정일", "시작시간", "종료시간"]
@@ -442,7 +477,7 @@ elif selected_menu == "💼 일반 일자리":
         
     c4, c5 = st.columns(2)
     with c4:
-        start_date = st.date_input("검색 시작일", value=datetime.date.today(), key="job_ref_date")
+        start_date, end_date = date_range_inputs("job")
     with c5:
         max_pay = 1000000
         if st.session_state["job_data"]:
@@ -487,16 +522,10 @@ elif selected_menu == "💼 일반 일자리":
         filtered_df = apply_multi_select_filter(filtered_df, "공고모집상태", sel_stat)
         if "활동비(원)" in filtered_df.columns:
             filtered_df = filtered_df[filtered_df["활동비(원)"] >= sel_pay]
-        if "신청종료일" in filtered_df.columns:
-            try:
-                filtered_df["end_dt"] = pd.to_datetime(filtered_df["신청종료일"], errors='coerce').dt.date
-                filtered_df = filtered_df[filtered_df["end_dt"] >= start_date]
-                filtered_df = filtered_df.drop(columns=["end_dt"])
-            except Exception:
-                pass
-            
+        filtered_df = filter_period_overlap(filtered_df, "신청시작일", "신청종료일", start_date, end_date)
+
         st.success(f"🎉 필터링 결과: 총 {len(filtered_df)}건 검색됨 (전체 로드 건수: {len(df_rename)})")
-        
+
         display_cols = ["사업명", "사업구분명", "운영기관명", "공고모집상태", "활동비(원)", "모집인원", "신청시작일", "신청종료일"]
         existing_display_cols = [c for c in display_cols if c in filtered_df.columns]
         other_cols = [c for c in filtered_df.columns if c not in existing_display_cols]
@@ -543,7 +572,7 @@ elif selected_menu == "🤝 가치동행 일자리":
         
     c4, c5 = st.columns(2)
     with c4:
-        start_date = st.date_input("검색 시작일", value=datetime.date.today(), key="vjob_ref_date")
+        start_date, end_date = date_range_inputs("vjob")
     with c5:
         max_pay = 1000000
         if st.session_state["vjob_data"]:
@@ -585,16 +614,10 @@ elif selected_menu == "🤝 가치동행 일자리":
         filtered_df = apply_multi_select_filter(filtered_df, "공고승인상태", sel_stat)
         if "활동비(원)" in filtered_df.columns:
             filtered_df = filtered_df[filtered_df["활동비(원)"] >= sel_pay]
-        if "신청종료일" in filtered_df.columns:
-            try:
-                filtered_df["end_dt"] = pd.to_datetime(filtered_df["신청종료일"], errors='coerce').dt.date
-                filtered_df = filtered_df[filtered_df["end_dt"] >= start_date]
-                filtered_df = filtered_df.drop(columns=["end_dt"])
-            except Exception:
-                pass
-            
+        filtered_df = filter_period_overlap(filtered_df, "신청시작일", "신청종료일", start_date, end_date)
+
         st.success(f"🎉 필터링 결과: 총 {len(filtered_df)}건 검색됨 (전체 로드 건수: {len(df_rename)})")
-        
+
         display_cols = ["사업명", "운영기관명", "공고승인상태", "활동비(원)", "모집인원", "신청시작일", "신청종료일"]
         existing_display_cols = [c for c in display_cols if c in filtered_df.columns]
         other_cols = [c for c in filtered_df.columns if c not in existing_display_cols]
