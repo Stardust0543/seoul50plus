@@ -313,24 +313,8 @@ if selected_menu == "🎓 교육 과정":
         org_options = build_multi_options(temp_df, "orgNm")
         sel_org = st.multiselect("개설 기관 선택", org_options, placeholder="선택하지 않으면 전체", key="edu_f_org")
     with c3:
-        temp_df = pd.DataFrame(st.session_state["edu_data"]) if st.session_state["edu_data"] else pd.DataFrame()
-        stat_options = build_multi_options(temp_df, "lctStatView")
-        st.markdown("모집 상태 선택")
-        default_stats = {"수강신청중", "대기신청"}
-        sel_stat = []
-        for opt in stat_options:
-            checked = opt.replace(" ", "") in default_stats
-            if st.checkbox(opt, value=checked, key=f"edu_f_stat_{opt}"):
-                sel_stat.append(opt)
-        if stat_options:
-            st.caption("모두 해제하면 전체 표시")
-    with c4:
         cost_option = st.selectbox("수강료 구분", ["전체", "무료", "유료"], key="edu_f_cost")
-        
-    c5, c6 = st.columns(2)
-    with c5:
-        start_date, end_date = date_range_inputs("edu")
-    with c6:
+    with c4:
         max_cost_limit = 500000
         if st.session_state["edu_data"]:
             temp_df = pd.DataFrame(st.session_state["edu_data"])
@@ -343,6 +327,24 @@ if selected_menu == "🎓 교육 과정":
                 except Exception:
                     pass
         selected_max_cost = st.slider("최대 수강료 범위(원)", 0, max_cost_limit, max_cost_limit, step=5000, key="edu_cost_slider")
+
+    c5, c6 = st.columns(2)
+    with c5:
+        start_date, end_date = date_range_inputs("edu")
+    with c6:
+        temp_df = pd.DataFrame(st.session_state["edu_data"]) if st.session_state["edu_data"] else pd.DataFrame()
+        stat_options = build_multi_options(temp_df, "lctStatView")
+        st.markdown("모집 상태 선택")
+        default_stats = {"수강신청중", "대기신청"}
+        sel_stat = []
+        if stat_options:
+            stat_cols = st.columns(len(stat_options))
+            for col, opt in zip(stat_cols, stat_options):
+                with col:
+                    checked = opt.replace(" ", "") in default_stats
+                    if st.checkbox(opt, value=checked, key=f"edu_f_stat_{opt}"):
+                        sel_stat.append(opt)
+            st.caption("모두 해제하면 전체 표시")
 
     if st.session_state["edu_data"]:
         df = pd.DataFrame(st.session_state["edu_data"])
