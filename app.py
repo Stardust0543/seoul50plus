@@ -160,11 +160,18 @@ def fetch_all_pages_with_error(url, params, load_limit=1000):
 
 def fetch_all_pages_with_fallback(url, params_candidates, load_limit=1000):
     last_error = None
+    empty_result = None
     for params in params_candidates:
         items, total, error = fetch_all_pages_with_error(url, params, load_limit=load_limit)
-        if items is not None:
+        if items:
             return items, total, None
-        last_error = error
+        if items is not None:
+            # 오류는 아니지만 데이터가 비어 있으면 다음 후보(예: 연도 없이 조회)를 시도
+            empty_result = (items, total, None)
+        else:
+            last_error = error
+    if empty_result is not None:
+        return empty_result
     return None, 0, last_error
 
 def build_multi_options(df, column):
